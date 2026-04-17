@@ -21,12 +21,11 @@ import binascii
 import itertools
 import multiprocessing
 import os
-import re
 import string
 import sys
 import time
 from abc import ABC, abstractmethod
-from typing import List, Optional, Tuple
+from typing import Generator, List, Optional, Tuple
 
 try:
     import bcrypt as _bcrypt
