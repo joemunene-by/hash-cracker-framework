@@ -196,3 +196,4 @@ config_override.py
 test_wordlists/
 test_hashes/
 sample_data/
+.venv/

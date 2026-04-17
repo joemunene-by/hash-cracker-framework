@@ -1,132 +1,162 @@
 # Hash Cracker Framework
 
-A modular, multiprocessing-capable hash-cracking tool written in Python. It supports dictionary, brute-force, and hybrid attack modes across seven common hash types and is designed for authorized security auditing and educational use.
+[![ci](https://github.com/joemunene-by/hash-cracker-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/joemunene-by/hash-cracker-framework/actions/workflows/ci.yml)
+[![python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![license](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
-## Supported Hash Types
+A modular, multiprocessing hash-cracking and password-auditing framework written in Python. Built for **authorized** security testing, CTFs, compliance audits, and education.
 
-| Algorithm | Format / Length | Notes |
-|-----------|----------------|-------|
-| MD5 | 32 hex characters | Fast; cryptographically broken |
-| SHA-1 | 40 hex characters | Fast; cryptographically broken |
-| SHA-256 | 64 hex characters | Secure general-purpose hash |
-| SHA-512 | 128 hex characters | Higher-security variant of SHA-2 |
-| NTLM | 32 hex characters (MD4 of UTF-16LE) | Windows authentication hashes |
-| bcrypt | `$2b$` / `$2a$` / `$2y$` prefix | Salted; verification mode only |
-| PBKDF2 | `algo:iterations:salt_hex:hash_hex` | Salted; verification mode only |
+Supports dictionary, brute-force, hybrid, and hashcat-style **mask** attacks across MD5, SHA-1, SHA-256, SHA-512, NTLM, bcrypt, and PBKDF2 — with salt support, session save/resume, and a live progress bar.
 
-The tool can auto-detect the hash type from its length and format when `--type auto` is used (this is the default).
+> **Legal**: you must have explicit written permission from the system owner before using this tool. Unauthorized use is illegal. See the disclaimer at the bottom.
 
-## Attack Modes
-
-### Dictionary
-
-Reads a wordlist file line by line and hashes each entry against the target. This is the fastest mode when you have a good wordlist (e.g., `rockyou.txt`).
-
-### Brute-Force
-
-Generates every possible combination from a character set up to a configurable maximum length. Exhaustive but slow for long passwords. Character-set presets include `lower`, `upper`, `digits`, `alpha`, `alphanum`, and `all`.
-
-### Hybrid
-
-Reads a wordlist and applies a comprehensive set of mutations to each word before testing. Mutations are defined in `mutations.py` and include:
-
-- Capitalise first letter / all letters
-- Reverse the word
-- Append digits 0 through 999
-- Leet-speak substitutions (a to @, e to 3, s to $, o to 0, etc.)
-- Common suffixes (!, @, #, $, 123, 1234, 12345)
-
-This mode dramatically expands coverage without requiring a larger wordlist.
-
-## Installation
+## Install
 
 ```bash
 git clone https://github.com/joemunene-by/hash-cracker-framework.git
 cd hash-cracker-framework
-pip install -r requirements.txt
+pip install -e .
 ```
 
-Python 3.8 or later is required. The `bcrypt` package is needed only for cracking bcrypt hashes; all other algorithms use the standard library.
-
-## Usage
-
-### Basic dictionary attack
+This installs a `hash-cracker` console entry point. You can also run the module directly:
 
 ```bash
-python cracker.py --hash "5f4dcc3b5aa765d61d8327deb882cf99" --wordlist wordlist.txt
+python -m hashcracker ...
 ```
 
-### Specify the hash type explicitly
+## Quickstart
 
 ```bash
-python cracker.py --hash "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3" \
-    --type sha1 --wordlist wordlist.txt
+# Crack five sample MD5s with the bundled tiny wordlist
+hash-cracker --hashfile examples/hashes.txt --wordlist examples/tiny-wordlist.txt
 ```
 
-### Crack multiple hashes from a file
+## Attack modes
+
+### Dictionary
 
 ```bash
-python cracker.py --hashfile hashes.txt --wordlist rockyou.txt --output results.txt
+hash-cracker --hash "5f4dcc3b5aa765d61d8327deb882cf99" --wordlist rockyou.txt
 ```
 
-### Brute-force attack (lowercase + digits, up to 5 characters)
+### Hybrid (dictionary + mutations)
+
+Applies capitalisation, leet, reversal, year suffixes (1990–2030), and common-suffix rules to every word:
 
 ```bash
-python cracker.py --hash "e99a18c428cb38d5f260853678922e03" \
-    --mode bruteforce --charset alphanum --max-length 5
+hash-cracker --hash "..." --mode hybrid --wordlist wordlist.txt
 ```
 
-### Hybrid attack with mutations
+### Brute-force
 
 ```bash
-python cracker.py --hash "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8" \
-    --type sha256 --mode hybrid --wordlist wordlist.txt
+hash-cracker --hash "..." --mode bruteforce --charset alphanum --max-length 5
 ```
 
-### Control parallelism
+Charset presets: `lower`, `upper`, `digits`, `alpha`, `alphanum`, `all`. Or pass any custom string.
+
+### Mask (hashcat syntax)
 
 ```bash
-python cracker.py --hash "..." --wordlist wordlist.txt --threads 8
+# 4 lowercase + 2 digits — e.g. abcd12
+hash-cracker --hash "..." --mode mask --mask "?l?l?l?l?d?d"
 ```
 
-### Full option reference
+| Token | Charset |
+|-------|---------|
+| `?l` | a–z |
+| `?u` | A–Z |
+| `?d` | 0–9 |
+| `?s` | punctuation |
+| `?a` | `?l` + `?u` + `?d` + `?s` |
+| `?h` / `?H` | lower/upper hex |
+| `??` | literal `?` |
+| any other char | literal |
 
-```
---hash          Single target hash
---hashfile      File with one hash per line
---wordlist      Path to wordlist (required for dictionary and hybrid modes)
---mode          dictionary | bruteforce | hybrid  (default: dictionary)
---type          md5 | sha1 | sha256 | sha512 | ntlm | bcrypt | pbkdf2 | auto
---threads       Worker processes  (default: number of CPU cores)
---max-length    Maximum password length for brute-force  (default: 6)
---charset       Character set for brute-force  (lower/upper/digits/alpha/alphanum/all or custom)
---output        Write cracked hash:plaintext pairs to a file
-```
+## Salted hashes
 
-## Performance Notes
+```bash
+# md5(salt + password) where salt is "s3cr3t"
+hash-cracker --hash "..." --salt "s3cr3t" --wordlist wordlist.txt
 
-- The tool uses `multiprocessing.Pool` to distribute candidates across CPU cores. For CPU-bound algorithms (MD5, SHA-1, SHA-256, SHA-512, NTLM) scaling is near-linear up to the physical core count.
-- bcrypt and PBKDF2 are intentionally slow by design. Expect orders of magnitude fewer hashes per second compared with fast algorithms.
-- Brute-force complexity grows exponentially with password length. Lengths beyond 7-8 characters with a full character set may take an impractical amount of time on a single machine.
-- A progress line showing candidates tested and hashes-per-second is printed every two seconds.
-
-## Project Structure
-
-```
-hash-cracker-framework/
-    cracker.py          Main CLI tool and HashCracker engine
-    mutations.py        Password mutation rules for hybrid mode
-    requirements.txt    Python dependencies
-    README.md           This file
-    LICENSE             Apache 2.0
-    CONTRIBUTING.md     Contribution guidelines
-    SECURITY.md         Security policy
+# md5(password + salt)
+hash-cracker --hash "..." --salt "s3cr3t" --salt-format "{pw}{salt}" --wordlist wordlist.txt
 ```
 
-## Legal Disclaimer
+`bcrypt` and `PBKDF2` hashes carry their own salt inline (`$2b$12$…` / `algo:iters:salt:hash`) — no `--salt` needed.
+
+## Session save / resume
+
+```bash
+# Start a long brute-force, checkpointing every 1M candidates
+hash-cracker --hash "..." --mode mask --mask "?a?a?a?a?a" \
+    --save-state run.state --save-every 1000000
+
+# Resume later from the checkpoint
+hash-cracker --resume run.state
+```
+
+## Performance notes
+
+- Fast algos (MD5/SHA-1/SHA-256/SHA-512/NTLM) use a **batch strategy**: each candidate is hashed once per worker and the result is looked up in a target set. With N targets, this is O(candidates) rather than O(candidates × N).
+- bcrypt and PBKDF2 are intentionally slow by design — orders of magnitude fewer hashes per second than the fast algos.
+- Brute-force complexity grows exponentially. Expect `?a?a?a?a?a?a` (95⁶ ≈ 7.4 × 10¹¹) to take days on a single machine.
+
+## Full CLI reference
+
+```
+hash-cracker --help
+```
+
+Key flags:
+
+| Flag | Purpose |
+|------|---------|
+| `--hash`, `--hashfile` | target hashes |
+| `--mode` | dictionary / bruteforce / hybrid / mask |
+| `--type` | md5 / sha1 / sha256 / sha512 / ntlm / bcrypt / pbkdf2 / auto |
+| `--prefer-ntlm` | treat 32-hex as NTLM instead of MD5 when auto-detecting |
+| `--wordlist` | wordlist file (dictionary/hybrid) |
+| `--mask` | mask string (mask mode) |
+| `--charset`, `--min-length`, `--max-length` | brute-force knobs |
+| `--salt`, `--salt-format` | global salt applied to every candidate |
+| `--threads` | worker processes (default: CPU count) |
+| `--save-state`, `--save-every`, `--resume` | session checkpointing |
+| `--output` | write cracked `hash:plaintext` pairs |
+| `--quiet` | suppress banner and disclaimer |
+
+## Project layout
+
+```
+hashcracker/
+    cli.py          argparse entry point (hash-cracker)
+    engine.py       parallel evaluation engine
+    hashes.py       algorithms, auto-detect, salt
+    mutations.py    hybrid-mode mutation rules
+    session.py      save/resume state
+    attacks/
+        base.py     AttackBase
+        dictionary.py
+        bruteforce.py
+        hybrid.py
+        mask.py
+tests/              pytest suite
+examples/           sample hashes + wordlist
+.github/workflows/  CI
+```
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest         # unit tests
+ruff check .   # lint
+```
+
+## Legal disclaimer
 
 This software is provided strictly for authorized security testing and educational purposes. You must have explicit written permission from the owner of any system or data before using this tool. Unauthorized use may violate local, state, national, or international law. The authors and contributors accept no responsibility or liability for any misuse or damage caused by this software. Use responsibly.
 
 ## License
 
-Apache License 2.0 -- see [LICENSE](LICENSE) for full text.
+Apache License 2.0 — see [LICENSE](LICENSE) for full text.
